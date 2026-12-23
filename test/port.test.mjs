@@ -39,13 +39,15 @@ vm.runInContext(source + `
     distanceMeters, mercatorToLatLon, pointAlongLine, fractionAt,
     vehicleStyle, clockTime, relativeTime, delayStatus,
     mvgToStop, mvgToDeparture, offsetPosition,
-    geopsBboxCommand, geopsParseEvents, geopsVehiclePosition
+    geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
+    selectDisplayDepartures
 };`, sandbox);
 
 const {
     distanceMeters, mercatorToLatLon, pointAlongLine, fractionAt,
     vehicleStyle, clockTime, relativeTime, delayStatus,
-    mvgToDeparture, geopsBboxCommand, geopsParseEvents, geopsVehiclePosition
+    mvgToDeparture, geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
+    selectDisplayDepartures
 } = sandbox.__exports;
 
 // Cross-realm values from the vm sandbox fail deepStrictEqual on prototype
@@ -178,4 +180,59 @@ test("vehicleStyle covers all MVG transport types", () => {
     assert.equal(vehicleStyle("TRAM").color, "#B1316E");
     assert.equal(vehicleStyle("BUS").color, "#5B6B7A");
     assert.equal(vehicleStyle("UNKNOWN").color, "#6F7F8C");
+});
+
+test("selectDisplayDepartures keeps infrequent lines visible next to frequent ones", () => {
+    // 12 frequent S-Bahn departures and 1 infrequent bus, all sorted by time.
+    // A chronological top-10 would drop the bus entirely.
+    const departures = [];
+    for (let i = 0; i < 12; i++) {
+        departures.push({ line: "S3", destination: "Holzkirchen", expectedMs: (i + 1) * 60000 });
+    }
+    departures.push({ line: "X204", destination: "Putzbrunn", expectedMs: 13 * 60000 });
+    departures.sort((a, b) => a.expectedMs - b.expectedMs);
+
+    const selected = selectDisplayDepartures(departures, 12);
+    assert.ok(selected.some((d) => d.line === "X204"), "bus must not be crowded out");
+    assert.ok(selected.length <= 12);
+});
+
+test("selectDisplayDepartures is round-robin per line+destination and chronological", () => {
+    const departures = [
+        { line: "S3", destination: "A", expectedMs: 1000 },
+        { line: "S3", destination: "B", expectedMs: 2000 },
+        { line: "S3", destination: "A", expectedMs: 3000 },
+        { line: "S3", destination: "B", expectedMs: 4000 },
+        { line: "S3", destination: "A", expectedMs: 5000 },
+        { line: "BUS", destination: "C", expectedMs: 6000 }
+    ];
+    const selected = selectDisplayDepartures(departures, 4);
+    // Round 1 takes the earliest of each of the 3 groups: 1000, 2000, 6000;
+    // round 2 takes one more (S3|A at 3000) until the cap of 4 is reached.
+    assert.deepStrictEqual(sameRealm(selected.map((d) => d.expectedMs)), [1000, 2000, 3000, 6000]);
+    // Same line towards two destinations counts as two groups.
+    const both = selectDisplayDepartures(departures, 6);
+    assert.ok(both.some((d) => d.destination === "A") && both.some((d) => d.destination === "B"));
+});
+
+test("selectDisplayDepartures fills the cap in time order across groups", () => {
+    const departures = [
+        { line: "S3", destination: "A", expectedMs: 1000 },
+        { line: "S3", destination: "B", expectedMs: 2000 },
+        { line: "S3", destination: "B", expectedMs: 3000 },
+        { line: "S3", destination: "A", expectedMs: 100000 }
+    ];
+    const selected = selectDisplayDepartures(departures, 3);
+    assert.deepStrictEqual(sameRealm(selected.map((d) => d.expectedMs)), [1000, 2000, 3000]);
+});
+
+test("selectDisplayDepartures handles empty and below-cap input", () => {
+    assert.deepStrictEqual(sameRealm(selectDisplayDepartures([], 12)), []);
+    const two = [
+        { line: "U3", destination: "Moosach", expectedMs: 2000 },
+        { line: "U6", destination: "Garching", expectedMs: 1000 }
+    ];
+    const selected = selectDisplayDepartures(two, 12);
+    assert.equal(selected.length, 2);
+    assert.deepStrictEqual(sameRealm(selected.map((d) => d.expectedMs)), [1000, 2000]);
 });

@@ -24,6 +24,9 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
 
 - Search for a stop, station or address; saved stops appear as pills (stored in localStorage).
 - Departures refresh every 30 seconds; relative times update every 15 seconds.
+- Up to 12 departures, picked round-robin per line and direction so infrequent buses are not
+  crowded out by frequent S-Bahn trains (a plain chronological top-N hides them at stops like
+  Unterhaching).
 - Line badges coloured by transport type, delay badges (on time / late / early / cancelled /
   planned), platform and disruption notes.
 - S-Bahn map (Leaflet + OpenStreetMap) with nearby stations, pan/zoom and a recenter button.
