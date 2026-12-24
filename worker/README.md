@@ -22,11 +22,30 @@ MVV's official API is currently closed beta (trias@mvv-muenchen.de).
 
 ## Deploy (dashboard, no CLI needed)
 
-1. Log in at https://dash.cloudflare.com (free account).
-2. Go to **Workers & Pages → Create → Create Worker** (or **Create application → Start with Hello World**).
-3. Replace the editor content with the contents of [`index.js`](index.js) and click **Deploy**.
-4. Copy the worker URL, e.g. `https://transit-board-mvv-proxy.<your-subdomain>.workers.dev`.
-5. In the web app, open **Settings**, paste the URL into **MVV proxy URL**, and save.
+1. Log in at https://dash.cloudflare.com (free account) and open **Workers & Pages**
+   (left sidebar, or under **Compute**).
+2. Click **+ Create application**. In the menu that opens, click **Start with Hello World!**
+   (the globe icon — not "Upload your static files", that is for websites).
+3. Enter a **Worker name**, e.g. `transit-board-mvv-proxy` (lowercase letters, digits, dashes),
+   and click **Deploy** (or **Create and deploy**). This creates a starter "Hello World"
+   worker and opens its page — the starter code is replaced in the next step.
+4. On the worker's page, click **</> Edit code** (top right). The code editor opens.
+5. Select all the example code (Ctrl+A / Cmd+A), delete it, and paste the complete contents
+   of [`index.js`](index.js). Click **Deploy** (top right of the editor) and wait for the
+   success message.
+6. Find the worker URL: go back to the worker's overview page (click its name). The URL is
+   shown there and under **Settings → Domains & Routes**, and looks like
+   `https://transit-board-mvv-proxy.<your-account-subdomain>.workers.dev`.
+7. Test it in the browser — open this URL (replace the host with yours):
+
+   ```
+   https://transit-board-mvv-proxy.<your-account-subdomain>.workers.dev/?type_dm=stop&name_dm=de:09184:2376&mode=direct
+   ```
+
+   Expected: JSON containing `"stopEvents"` with bus line `220` (Unterhaching Freibad).
+8. In the Transit Board web app, open **Settings → MVV proxy URL**, paste the **base** worker
+   URL (just `https://...workers.dev`, without the `?type_dm=...` query string), and save.
+   The app appends the stop parameters itself.
 
 ## Deploy (wrangler CLI, optional)
 
