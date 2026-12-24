@@ -30,8 +30,9 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
 - Line badges coloured by transport type, delay badges (on time / late / early / cancelled /
   planned), platform and disruption notes.
 - S-Bahn map (Leaflet + OpenStreetMap) with nearby stations, pan/zoom and a recenter button.
-- Optional live S-Bahn train positions via the geOps realtime WebSocket API — add a personal
-  key in **Settings** (free for non-commercial use from support@geops.io).
+- Optional live S-Bahn train positions via the geOps realtime WebSocket API — click the
+  "Add a geOps key" hint on the map card (or the settings gear), paste your key and press
+  Enter. Free for non-commercial use from support@geops.io.
 
 ## Data sources
 

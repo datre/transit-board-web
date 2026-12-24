@@ -842,6 +842,8 @@ function renderDepartures() {
 
 function renderLiveStatus(explicit) {
     const el = document.getElementById("live-status");
+    const hint = document.getElementById("geops-hint");
+    hint.hidden = !(showMap() && state.geopsKey.length === 0 && explicit === undefined);
     if (!showMap()) {
         el.textContent = "";
         return;
@@ -889,6 +891,7 @@ function renderAll() {
 function openSettings() {
     document.getElementById("geops-key").value = state.geopsKey;
     document.getElementById("settings-modal").hidden = false;
+    document.getElementById("geops-key").focus();
 }
 
 function closeSettings() {
@@ -958,8 +961,13 @@ function init() {
         if (currentStop() !== null) removeStop(state.selectedIndex);
     });
     document.getElementById("btn-settings").addEventListener("click", openSettings);
+    document.getElementById("geops-hint").addEventListener("click", openSettings);
     document.getElementById("btn-settings-cancel").addEventListener("click", closeSettings);
     document.getElementById("btn-settings-save").addEventListener("click", saveSettings);
+    document.getElementById("geops-key").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") saveSettings();
+        else if (event.key === "Escape") closeSettings();
+    });
     document.getElementById("settings-modal").addEventListener("click", (event) => {
         if (event.target.id === "settings-modal") closeSettings();
     });
