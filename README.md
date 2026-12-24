@@ -24,11 +24,15 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
 
 - Search for a stop, station or address; saved stops appear as pills (stored in localStorage).
 - Departures refresh every 30 seconds; relative times update every 15 seconds.
+- Up to 12 departures, picked round-robin per line and direction so infrequent buses are not
+  crowded out by frequent S-Bahn trains (a plain chronological top-N hides them at stops like
+  Unterhaching).
 - Line badges coloured by transport type, delay badges (on time / late / early / cancelled /
   planned), platform and disruption notes.
 - S-Bahn map (Leaflet + OpenStreetMap) with nearby stations, pan/zoom and a recenter button.
-- Optional live S-Bahn train positions via the geOps realtime WebSocket API — add a personal
-  key in **Settings** (free for non-commercial use from support@geops.io).
+- Optional live S-Bahn train positions via the geOps realtime WebSocket API — click the
+  "Add a geOps key" hint on the map card (or the settings gear), paste your key and press
+  Enter. Free for non-commercial use from support@geops.io.
 
 ## Data sources
 

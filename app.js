@@ -195,7 +195,7 @@ function mvgToDeparture(item) {
 
 async function fetchDepartures(stop) {
     const items = await mvgRequest("departures",
-        "globalId=" + encodeURIComponent(stop.id) + "&limit=20");
+        "globalId=" + encodeURIComponent(stop.id) + "&limit=50");
     if (!Array.isArray(items)) throw new Error("Unexpected response");
     const seen = {};
     return items
@@ -329,6 +329,34 @@ function liveEnabled() {
 
 function upcomingDepartures() {
     return state.departures.filter((departure) => departure.expectedMs >= state.nowMs - 60000);
+}
+
+const DISPLAY_DEPARTURE_CAP = 12;
+
+// A purely chronological top-N lets frequent lines (e.g. S-Bahn) crowd out
+// infrequent ones (e.g. regional buses), which then seem to be missing.
+// Instead pick round-robin per line+direction so every line stays visible,
+// then show the selection in chronological order. Input must be sorted by
+// expectedMs; the result is sorted by expectedMs as well.
+function selectDisplayDepartures(departures, cap) {
+    const groups = new Map();
+    departures.forEach((departure) => {
+        const key = departure.line + "|" + departure.destination;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(departure);
+    });
+    const queues = Array.from(groups.values());
+    const selected = [];
+    for (let round = 0; selected.length < cap; round++) {
+        const offers = queues.filter((queue) => round < queue.length).map((queue) => queue[round]);
+        if (offers.length === 0) break;
+        offers.sort((a, b) => a.expectedMs - b.expectedMs);
+        for (const offer of offers) {
+            if (selected.length >= cap) break;
+            selected.push(offer);
+        }
+    }
+    return selected.sort((a, b) => a.expectedMs - b.expectedMs);
 }
 
 function saveStops() {
@@ -780,7 +808,7 @@ function renderDepartures() {
 
     const list = document.getElementById("departures-list");
     list.innerHTML = "";
-    upcoming.slice(0, 10).forEach((departure) => {
+    selectDisplayDepartures(upcoming, DISPLAY_DEPARTURE_CAP).forEach((departure) => {
         const style = vehicleStyle(departure.type);
         const status = delayStatus(departure);
         let subline = "";
@@ -814,6 +842,8 @@ function renderDepartures() {
 
 function renderLiveStatus(explicit) {
     const el = document.getElementById("live-status");
+    const hint = document.getElementById("geops-hint");
+    hint.hidden = !(showMap() && state.geopsKey.length === 0 && explicit === undefined);
     if (!showMap()) {
         el.textContent = "";
         return;
@@ -823,7 +853,7 @@ function renderLiveStatus(explicit) {
         return;
     }
     if (state.geopsKey.length === 0) {
-        el.textContent = "Add a geOps key in settings for live trains";
+        el.textContent = "";
         return;
     }
     if (liveSocket && liveSocket.readyState === WebSocket.OPEN) {
@@ -861,6 +891,7 @@ function renderAll() {
 function openSettings() {
     document.getElementById("geops-key").value = state.geopsKey;
     document.getElementById("settings-modal").hidden = false;
+    document.getElementById("geops-key").focus();
 }
 
 function closeSettings() {
@@ -930,8 +961,13 @@ function init() {
         if (currentStop() !== null) removeStop(state.selectedIndex);
     });
     document.getElementById("btn-settings").addEventListener("click", openSettings);
+    document.getElementById("geops-hint").addEventListener("click", openSettings);
     document.getElementById("btn-settings-cancel").addEventListener("click", closeSettings);
     document.getElementById("btn-settings-save").addEventListener("click", saveSettings);
+    document.getElementById("geops-key").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") saveSettings();
+        else if (event.key === "Escape") closeSettings();
+    });
     document.getElementById("settings-modal").addEventListener("click", (event) => {
         if (event.target.id === "settings-modal") closeSettings();
     });
