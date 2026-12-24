@@ -355,12 +355,19 @@ const STORAGE_STOPS = "transitboard.stops";
 const STORAGE_SELECTED = "transitboard.selectedIndex";
 const STORAGE_GEOPS_KEY = "transitboard.geopsApiKey";
 const STORAGE_MVV_PROXY = "transitboard.mvvProxyUrl";
+const STORAGE_MAP = "transitboard.mapEnabled";
 const DEFAULT_MVV_PROXY = "https://transit-board-web.daniel-treitinger.workers.dev";
+const DISPLAY_DEPARTURE_CAP = 12;
 
 // Absent key (never configured) means "use the default"; an explicitly stored
 // empty string means the user opted out, and any other value overrides it.
 function resolveMvvProxyUrl(stored) {
     return stored === null || stored === undefined ? DEFAULT_MVV_PROXY : stored;
+}
+
+// The map is opt-in: only the explicit string "true" enables it.
+function resolveMapEnabled(stored) {
+    return stored === "true";
 }
 
 const state = {
@@ -377,6 +384,8 @@ const state = {
     searchMessage: "",
     geopsKey: localStorage.getItem(STORAGE_GEOPS_KEY) || "",
     mvvProxyUrl: resolveMvvProxyUrl(localStorage.getItem(STORAGE_MVV_PROXY)),
+    mapEnabled: resolveMapEnabled(localStorage.getItem(STORAGE_MAP)),
+    departuresShown: DISPLAY_DEPARTURE_CAP,
     liveVehicles: {},
     liveStatus: "",
     vehicleNowMs: Date.now()
@@ -403,7 +412,7 @@ function servesSBahn(stop) {
 }
 
 function showMap() {
-    return servesSBahn(currentStop());
+    return state.mapEnabled && servesSBahn(currentStop());
 }
 
 function liveEnabled() {
@@ -413,8 +422,6 @@ function liveEnabled() {
 function upcomingDepartures() {
     return state.departures.filter((departure) => departure.expectedMs >= state.nowMs - 60000);
 }
-
-const DISPLAY_DEPARTURE_CAP = 12;
 
 // A purely chronological top-N lets frequent lines (e.g. S-Bahn) crowd out
 // infrequent ones (e.g. regional buses), which then seem to be missing.
@@ -516,6 +523,7 @@ function refreshStop() {
     state.departuresError = "";
     state.nearbyStations = [];
     state.lastUpdatedMs = 0;
+    state.departuresShown = DISPLAY_DEPARTURE_CAP;
     loadDepartures();
     loadNearbyStations();
     renderAll();
@@ -748,6 +756,7 @@ function renderMap() {
     const card = document.getElementById("map-card");
     if (!showMap()) {
         card.hidden = true;
+        teardownLive();
         if (map) {
             map.remove();
             map = null;
@@ -903,7 +912,8 @@ function renderDepartures() {
 
     const list = document.getElementById("departures-list");
     list.innerHTML = "";
-    selectDisplayDepartures(upcoming, DISPLAY_DEPARTURE_CAP).forEach((departure) => {
+    const displayed = selectDisplayDepartures(upcoming, state.departuresShown);
+    displayed.forEach((departure) => {
         const style = vehicleStyle(departure.type);
         const status = delayStatus(departure);
         let subline = "";
@@ -933,6 +943,13 @@ function renderDepartures() {
             + `</span></span>`;
         list.appendChild(li);
     });
+
+    const showMoreBtn = document.getElementById("show-more");
+    const remaining = upcoming.length - displayed.length;
+    showMoreBtn.hidden = remaining <= 0;
+    if (remaining > 0) {
+        showMoreBtn.textContent = "Show more (" + remaining + " remaining)";
+    }
 }
 
 function renderLiveStatus(explicit) {
@@ -987,6 +1004,7 @@ function renderAll() {
 function openSettings() {
     document.getElementById("geops-key").value = state.geopsKey;
     document.getElementById("mvv-proxy").value = state.mvvProxyUrl;
+    document.getElementById("map-enabled").checked = state.mapEnabled;
     document.getElementById("settings-modal").hidden = false;
     document.getElementById("geops-key").focus();
 }
@@ -1005,6 +1023,8 @@ function saveSettings() {
     state.mvvProxyUrl = document.getElementById("mvv-proxy").value.trim();
     // Store even when empty: an explicit opt-out must not fall back to the default.
     localStorage.setItem(STORAGE_MVV_PROXY, state.mvvProxyUrl);
+    state.mapEnabled = document.getElementById("map-enabled").checked;
+    localStorage.setItem(STORAGE_MAP, state.mapEnabled ? "true" : "false");
     closeSettings();
     renderAttribution();
     if (liveEnabled()) {
@@ -1071,6 +1091,10 @@ function init() {
     };
     document.getElementById("geops-key").addEventListener("keydown", settingsKeyHandler);
     document.getElementById("mvv-proxy").addEventListener("keydown", settingsKeyHandler);
+    document.getElementById("show-more").addEventListener("click", () => {
+        state.departuresShown += DISPLAY_DEPARTURE_CAP;
+        renderDepartures();
+    });
     document.getElementById("settings-modal").addEventListener("click", (event) => {
         if (event.target.id === "settings-modal") closeSettings();
     });

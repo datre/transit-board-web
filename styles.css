@@ -321,6 +321,24 @@ body {
     gap: 12px;
 }
 
+.show-more-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 9px 0;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.15);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.show-more-btn:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
 .departure-row {
     display: flex;
     align-items: center;
@@ -554,9 +572,25 @@ body {
     padding: 24px;
     width: 100%;
     max-width: 380px;
+    max-height: 90vh;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 12px;
+}
+
+.checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.checkbox-row input {
+    margin-top: 2px;
+    accent-color: var(--bg-gradient-1);
 }
 
 .modal h2 {
@@ -573,7 +607,7 @@ body {
     color: #617584;
 }
 
-.modal input {
+.modal input[type="text"] {
     width: 100%;
     padding: 10px 12px;
     border: 1px solid #c4d4de;
@@ -582,7 +616,7 @@ body {
     outline: none;
 }
 
-.modal input:focus {
+.modal input[type="text"]:focus {
     border-color: var(--bg-gradient-0);
 }
 
