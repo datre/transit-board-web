@@ -42,7 +42,8 @@ vm.runInContext(source + `
     mvgToStop, mvgToDeparture, offsetPosition,
     geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
     selectDisplayDepartures,
-    mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures
+    mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures,
+    resolveMvvProxyUrl, DEFAULT_MVV_PROXY
 };`, sandbox);
 
 const {
@@ -50,7 +51,8 @@ const {
     vehicleStyle, clockTime, relativeTime, delayStatus,
     mvgToDeparture, geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
     selectDisplayDepartures,
-    mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures
+    mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures,
+    resolveMvvProxyUrl, DEFAULT_MVV_PROXY
 } = sandbox.__exports;
 
 // Cross-realm values from the vm sandbox fail deepStrictEqual on prototype
@@ -345,4 +347,13 @@ test("mergeDepartures handles either source being empty", () => {
     const mvgOnly = mergeDepartures([{ line: "S3", expectedMs: 1000 }], []);
     assert.equal(mvgOnly.length, 1);
     assert.deepStrictEqual(sameRealm(mergeDepartures([], [])), []);
+});
+
+test("resolveMvvProxyUrl: default when unset, override and opt-out respected", () => {
+    assert.ok(DEFAULT_MVV_PROXY.startsWith("https://"));
+    assert.ok(DEFAULT_MVV_PROXY.endsWith(".workers.dev"));
+    assert.equal(resolveMvvProxyUrl(null), DEFAULT_MVV_PROXY);
+    assert.equal(resolveMvvProxyUrl(undefined), DEFAULT_MVV_PROXY);
+    assert.equal(resolveMvvProxyUrl(""), "", "explicit opt-out stays empty");
+    assert.equal(resolveMvvProxyUrl("https://other.example.workers.dev"), "https://other.example.workers.dev");
 });

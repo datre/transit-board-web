@@ -95,19 +95,34 @@ test("live: EFA has regional buses that MVG does not (Unterhaching Freibad)", as
     assert.ok(efa.every((d) => d.type === "BUS"));
 });
 
+// Time-robust: which lines run depends on the hour (e.g. X204 is gone late at
+// night), so assert merge properties rather than specific lines being present.
 test("live: merged board at Unterhaching station adds regional lines without duplicates", async () => {
     const stop = { id: "de:09184:2310" };
     const [mvg, efa] = await Promise.all([
         fetchDepartures(stop),
         fetchEfaDepartures(stop, EFA_DIRECT)
     ]);
-    const mvgLines = new Set(mvg.map((d) => d.line));
-    assert.ok(mvgLines.has("S3") && mvgLines.has("X204"));
+    assert.ok(mvg.length > 0, "MVG returns departures");
+    assert.ok(efa.length > 0, "EFA returns departures");
     const merged = mergeDepartures(mvg, efa);
-    const mergedLines = new Set(merged.map((d) => d.line));
-    assert.ok(mergedLines.has("220"), "regional bus 220 appears after merge");
-    assert.equal(merged.filter((d) => d.line === "S3").length, mvg.filter((d) => d.line === "S3").length,
-        "S3 not duplicated by EFA");
+    const mvgLines = new Set(mvg.map((d) => d.line));
+
+    // Every line only EFA knows (the regional buses) must appear in the merge.
+    const efaOnlyLines = new Set(efa.map((d) => d.line).filter((line) => !mvgLines.has(line)));
+    assert.ok(efaOnlyLines.size > 0, "EFA contributes lines MVG lacks (regional buses)");
+    for (const line of efaOnlyLines) {
+        assert.ok(merged.some((d) => d.line === line), `EFA-only line ${line} appears in merge`);
+    }
+
+    // Lines MVG knows must not be duplicated by EFA; MVG entries win.
+    for (const line of mvgLines) {
+        assert.equal(
+            merged.filter((d) => d.line === line).length,
+            mvg.filter((d) => d.line === line).length,
+            `${line} not duplicated by EFA`);
+    }
+
     for (let i = 1; i < merged.length; i++) {
         assert.ok(merged[i].expectedMs >= merged[i - 1].expectedMs, "merged list sorted");
     }

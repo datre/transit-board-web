@@ -355,6 +355,13 @@ const STORAGE_STOPS = "transitboard.stops";
 const STORAGE_SELECTED = "transitboard.selectedIndex";
 const STORAGE_GEOPS_KEY = "transitboard.geopsApiKey";
 const STORAGE_MVV_PROXY = "transitboard.mvvProxyUrl";
+const DEFAULT_MVV_PROXY = "https://transit-board-web.daniel-treitinger.workers.dev";
+
+// Absent key (never configured) means "use the default"; an explicitly stored
+// empty string means the user opted out, and any other value overrides it.
+function resolveMvvProxyUrl(stored) {
+    return stored === null || stored === undefined ? DEFAULT_MVV_PROXY : stored;
+}
 
 const state = {
     stops: [],
@@ -369,7 +376,7 @@ const state = {
     searchResults: [],
     searchMessage: "",
     geopsKey: localStorage.getItem(STORAGE_GEOPS_KEY) || "",
-    mvvProxyUrl: localStorage.getItem(STORAGE_MVV_PROXY) || "",
+    mvvProxyUrl: resolveMvvProxyUrl(localStorage.getItem(STORAGE_MVV_PROXY)),
     liveVehicles: {},
     liveStatus: "",
     vehicleNowMs: Date.now()
@@ -996,11 +1003,8 @@ function saveSettings() {
         localStorage.removeItem(STORAGE_GEOPS_KEY);
     }
     state.mvvProxyUrl = document.getElementById("mvv-proxy").value.trim();
-    if (state.mvvProxyUrl.length > 0) {
-        localStorage.setItem(STORAGE_MVV_PROXY, state.mvvProxyUrl);
-    } else {
-        localStorage.removeItem(STORAGE_MVV_PROXY);
-    }
+    // Store even when empty: an explicit opt-out must not fall back to the default.
+    localStorage.setItem(STORAGE_MVV_PROXY, state.mvvProxyUrl);
     closeSettings();
     renderAttribution();
     if (liveEnabled()) {

@@ -33,9 +33,9 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
 - Optional live S-Bahn train positions via the geOps realtime WebSocket API — click the
   "Add a geOps key" hint on the map card (or the settings gear), paste your key and press
   Enter. Free for non-commercial use from support@geops.io.
-- Optional regional buses outside Munich city (e.g. lines 217/220/221 at Unterhaching) via a
-  small Cloudflare Worker proxy — see [Regional buses](#regional-buses-outside-munich-city)
-  below.
+- Regional buses outside Munich city (e.g. lines 217/220/221 at Unterhaching) via a small
+  Cloudflare Worker proxy, enabled by default — see
+  [Regional buses](#regional-buses-outside-munich-city) below.
 
 ## Regional buses (outside Munich city)
 
@@ -47,11 +47,18 @@ nothing at all even though bus 220 serves them.
 MVV's EFA endpoint has all of these departures and uses the same stop IDs, but sends no CORS
 headers, so a static site cannot call it from the browser. The included
 [`worker/`](worker/README.md) is a locked-down Cloudflare Worker that proxies exactly that
-one endpoint and adds the CORS header. Deploy it (free, ~5 minutes in the Cloudflare
-dashboard), then paste its URL into **Settings → MVV proxy URL**. The app then queries both
-sources and merges them: MVG entries win for lines it knows (they carry realtime data), and
-EFA adds only the lines MVG does not have. If the proxy is unreachable, the app falls back
-to MVG-only data.
+one endpoint and adds the CORS header.
+
+The app queries both sources and merges them: MVG entries win for lines it knows (they carry
+realtime data), and EFA adds only the lines MVG does not have. If the proxy is unreachable,
+the app falls back to MVG-only data.
+
+**Default proxy:** out of the box the app uses the project worker
+`https://transit-board-web.daniel-treitinger.workers.dev`, so regional buses work without any
+setup. Under **Settings → MVV proxy URL** you can paste a different worker URL (e.g. your own
+deployment of `worker/`, see its README) or clear the field to disable the MVV source
+entirely. Note that the default worker runs on the project owner's free Cloudflare quota;
+if it is ever exhausted or down, the app simply shows MVG-only data.
 
 Note: the EFA endpoint is undocumented and unofficial; MVV's official API is closed beta.
 
