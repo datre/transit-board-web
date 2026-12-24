@@ -31,6 +31,7 @@ const sandbox = {
     fetch: async () => { throw new Error("network disabled in tests"); },
     WebSocket: class { static OPEN = 1; static CONNECTING = 0; },
     L: {},
+    URL,
     Date
 };
 vm.createContext(sandbox);
@@ -40,14 +41,16 @@ vm.runInContext(source + `
     vehicleStyle, clockTime, relativeTime, delayStatus,
     mvgToStop, mvgToDeparture, offsetPosition,
     geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
-    selectDisplayDepartures
+    selectDisplayDepartures,
+    mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures
 };`, sandbox);
 
 const {
     distanceMeters, mercatorToLatLon, pointAlongLine, fractionAt,
     vehicleStyle, clockTime, relativeTime, delayStatus,
     mvgToDeparture, geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
-    selectDisplayDepartures
+    selectDisplayDepartures,
+    mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures
 } = sandbox.__exports;
 
 // Cross-realm values from the vm sandbox fail deepStrictEqual on prototype
@@ -235,4 +238,111 @@ test("selectDisplayDepartures handles empty and below-cap input", () => {
     const selected = selectDisplayDepartures(two, 12);
     assert.equal(selected.length, 2);
     assert.deepStrictEqual(sameRealm(selected.map((d) => d.expectedMs)), [1000, 2000]);
+});
+
+const sampleEfaEvent = {
+    location: { properties: { stopId: "1002376", platform: "1" } },
+    departureTimePlanned: "2026-12-24T04:22:00Z",
+    departureTimeBaseTimetable: "2026-12-24T04:22:00Z",
+    transportation: {
+        disassembledName: "220",
+        number: "220",
+        product: { id: 4, class: 6, name: "RegionalBus" },
+        destination: { id: "1001110", name: "München, Giesing (U) (S)", type: "stop" }
+    }
+};
+
+test("mapEfaType maps EFA product names to transport types", () => {
+    assert.equal(mapEfaType({ name: "RegionalBus" }), "BUS");
+    assert.equal(mapEfaType({ name: "Bus" }), "BUS");
+    assert.equal(mapEfaType({ name: "S-Bahn" }), "SBAHN");
+    assert.equal(mapEfaType({ name: "U-Bahn" }), "UBAHN");
+    assert.equal(mapEfaType({ name: "Tram" }), "TRAM");
+    assert.equal(mapEfaType({ name: "Regionalbahn" }), "BAHN");
+    assert.equal(mapEfaType({ name: "Ship" }), "");
+    assert.equal(mapEfaType(undefined), "");
+});
+
+test("efaToDeparture maps planned and realtime events", () => {
+    const planned = efaToDeparture(sampleEfaEvent);
+    assert.equal(planned.line, "220");
+    assert.equal(planned.type, "BUS");
+    assert.equal(planned.destination, "München, Giesing (U) (S)");
+    assert.equal(planned.plannedMs, Date.parse("2026-12-24T04:22:00Z"));
+    assert.equal(planned.expectedMs, planned.plannedMs);
+    assert.equal(planned.realtime, false);
+    assert.equal(planned.delayMinutes, 0);
+    assert.equal(planned.platform, "1");
+
+    const realtime = efaToDeparture({
+        ...sampleEfaEvent,
+        departureTimeEstimated: "2026-12-24T04:25:00Z"
+    });
+    assert.equal(realtime.realtime, true);
+    assert.equal(realtime.delayMinutes, 3);
+    assert.equal(realtime.expectedMs, Date.parse("2026-12-24T04:25:00Z"));
+});
+
+test("fetchEfaDepartures queries the proxy with the stop globalId and dedupes", async () => {
+    const previousFetch = sandbox.fetch;
+    let requestedUrl = null;
+    sandbox.fetch = async (url) => {
+        requestedUrl = String(url);
+        return {
+            ok: true,
+            json: async () => ({
+                stopEvents: [
+                    sampleEfaEvent,
+                    sampleEfaEvent, // exact duplicate from a second platform
+                    {
+                        ...sampleEfaEvent,
+                        departureTimePlanned: "2026-12-24T04:57:00Z",
+                        departureTimeBaseTimetable: "2026-12-24T04:57:00Z",
+                        transportation: {
+                            ...sampleEfaEvent.transportation,
+                            destination: { name: "Winning, Riegerweg/Altersheim" }
+                        }
+                    }
+                ]
+            })
+        };
+    };
+    try {
+        const list = await fetchEfaDepartures({ id: "de:09184:2376" }, "https://proxy.example.workers.dev");
+        assert.ok(requestedUrl.startsWith("https://proxy.example.workers.dev/"));
+        assert.ok(requestedUrl.includes("name_dm=de%3A09184%3A2376"));
+        assert.ok(requestedUrl.includes("type_dm=stop"));
+        assert.equal(list.length, 2);
+        assert.deepStrictEqual(sameRealm(list.map((d) => d.expectedMs)),
+            [Date.parse("2026-12-24T04:22:00Z"), Date.parse("2026-12-24T04:57:00Z")]);
+    } finally {
+        sandbox.fetch = previousFetch;
+    }
+});
+
+test("mergeDepartures adds only lines MVG does not know, MVG entries win", () => {
+    const mvg = [
+        { line: "S3", destination: "Holzkirchen", expectedMs: 1000, realtime: true, source: "mvg" },
+        { line: "X204", destination: "Putzbrunn", expectedMs: 2000, realtime: true, source: "mvg" }
+    ];
+    const efa = [
+        { line: "S3", destination: "Holzkirchen", expectedMs: 1000, realtime: false, source: "efa" },
+        { line: "X204", destination: "Putzbrunn", expectedMs: 2000, realtime: false, source: "efa" },
+        { line: "220", destination: "Giesing", expectedMs: 3000, realtime: false, source: "efa" },
+        { line: "217", destination: "Taufkirchen", expectedMs: 500, realtime: false, source: "efa" }
+    ];
+    const merged = mergeDepartures(mvg, efa);
+    assert.deepStrictEqual(sameRealm(merged.map((d) => d.line)), ["217", "S3", "X204", "220"]);
+    // The S3/X204 entries are the MVG ones (realtime), not the EFA duplicates.
+    assert.equal(merged.find((d) => d.line === "S3").source, "mvg");
+    assert.equal(merged.find((d) => d.line === "X204").source, "mvg");
+    assert.equal(merged.filter((d) => d.line === "S3").length, 1);
+});
+
+test("mergeDepartures handles either source being empty", () => {
+    const efaOnly = mergeDepartures([], [{ line: "220", expectedMs: 1000 }]);
+    assert.equal(efaOnly.length, 1);
+    const mvgOnly = mergeDepartures([{ line: "S3", expectedMs: 1000 }], []);
+    assert.equal(mvgOnly.length, 1);
+    assert.deepStrictEqual(sameRealm(mergeDepartures([], [])), []);
 });

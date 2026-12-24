@@ -33,11 +33,34 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
 - Optional live S-Bahn train positions via the geOps realtime WebSocket API — click the
   "Add a geOps key" hint on the map card (or the settings gear), paste your key and press
   Enter. Free for non-commercial use from support@geops.io.
+- Optional regional buses outside Munich city (e.g. lines 217/220/221 at Unterhaching) via a
+  small Cloudflare Worker proxy — see [Regional buses](#regional-buses-outside-munich-city)
+  below.
+
+## Regional buses (outside Munich city)
+
+The MVG API only covers Munich city services, DB S-Bahn and a few MVV lines. Regional
+district buses are missing from it: at Unterhaching station it knows only S3 and X204,
+although lines 217/220/221/224 also stop there, and stops like Unterhaching Freibad return
+nothing at all even though bus 220 serves them.
+
+MVV's EFA endpoint has all of these departures and uses the same stop IDs, but sends no CORS
+headers, so a static site cannot call it from the browser. The included
+[`worker/`](worker/README.md) is a locked-down Cloudflare Worker that proxies exactly that
+one endpoint and adds the CORS header. Deploy it (free, ~5 minutes in the Cloudflare
+dashboard), then paste its URL into **Settings → MVV proxy URL**. The app then queries both
+sources and merges them: MVG entries win for lines it knows (they carry realtime data), and
+EFA adds only the lines MVG does not have. If the proxy is unreachable, the app falls back
+to MVG-only data.
+
+Note: the EFA endpoint is undocumented and unofficial; MVV's official API is closed beta.
 
 ## Data sources
 
 - **Departures, delays and stops:** the MVG API that mvg.de uses. Not a documented public API,
   so it can change without notice.
+- **Regional buses (optional):** MVV's EFA departure monitor endpoint, via the included
+  Cloudflare Worker proxy. Same stop IDs as MVG.
 - **Live S-Bahn positions:** the geOps realtime API (needs a personal key). Without a key the
   map still works, just without trains.
 - **Map:** © OpenStreetMap contributors, from tile.openstreetmap.org. For a public release with
@@ -47,7 +70,7 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
 
 ```sh
 node --test test/port.test.mjs   # unit tests for the ported logic (no network)
-node --test test/live.test.mjs   # integration tests against the live MVG API
+node --test test/live.test.mjs   # integration tests against the live MVG and MVV EFA APIs
 ```
 
 The unit tests run the same cases as the original widget's test suite against the ported
@@ -57,5 +80,6 @@ functions in `app.js`.
 
 - `index.html` — page structure
 - `styles.css` — the widget's blue-gradient design
-- `app.js` — MVG API client, geOps WebSocket client, geo math, state and rendering
+- `app.js` — MVG API client, MVV EFA client, geOps WebSocket client, geo math, state and rendering
+- `worker/` — locked-down Cloudflare Worker proxy for the MVV EFA endpoint (see its README)
 - `test/` — unit and live integration tests

@@ -80,6 +80,9 @@
             <label for="geops-key">geOps API key <span class="label-hint">(optional, for live S-Bahn trains)</span></label>
             <input type="text" id="geops-key" placeholder="Paste your geOps key" autocomplete="off" spellcheck="false">
             <p class="modal-hint">Request a free key from support@geops.io. Without a key the map still works, just without live trains.</p>
+            <label for="mvv-proxy">MVV proxy URL <span class="label-hint">(optional, for regional buses outside Munich)</span></label>
+            <input type="text" id="mvv-proxy" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false">
+            <p class="modal-hint">Deploy the included Cloudflare Worker (see worker/README.md) and paste its URL here. Without it, only MVG data is shown.</p>
             <div class="modal-actions">
                 <button id="btn-settings-cancel" class="text-btn">Cancel</button>
                 <button id="btn-settings-save" class="primary-btn">Save</button>
