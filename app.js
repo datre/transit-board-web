@@ -210,6 +210,80 @@ async function fetchDepartures(stop) {
 }
 
 // ---------------------------------------------------------------------------
+// MVV EFA (regional buses via the optional CORS proxy in worker/)
+//
+// The mvg.de API does not include regional district buses. MVV's EFA endpoint
+// has them and uses the same stop globalIds, but sends no CORS headers, so the
+// browser can only reach it through the locked-down Cloudflare Worker. When no
+// proxy URL is configured this source is simply not queried.
+// ---------------------------------------------------------------------------
+
+function mapEfaType(product) {
+    const name = String(product && product.name || "").toLowerCase();
+    if (name.indexOf("s-bahn") !== -1 || name.indexOf("sbahn") !== -1) return "SBAHN";
+    if (name.indexOf("u-bahn") !== -1 || name.indexOf("ubahn") !== -1) return "UBAHN";
+    if (name.indexOf("tram") !== -1 || name.indexOf("straßenbahn") !== -1) return "TRAM";
+    if (name.indexOf("bus") !== -1) return "BUS";
+    if (name.indexOf("bahn") !== -1 || name.indexOf("train") !== -1) return "BAHN";
+    return "";
+}
+
+function efaToDeparture(event) {
+    const transportation = event.transportation || {};
+    const plannedRaw = event.departureTimePlanned || event.departureTimeBaseTimetable || "";
+    const estimatedRaw = event.departureTimeEstimated || "";
+    const plannedMs = Date.parse(plannedRaw);
+    const estimatedMs = Date.parse(estimatedRaw);
+    const realtime = estimatedRaw.length > 0 && !isNaN(estimatedMs);
+    const locationProps = event.location && event.location.properties || {};
+    return {
+        line: transportation.disassembledName || transportation.number || "",
+        type: mapEfaType(transportation.product),
+        destination: transportation.destination ? transportation.destination.name || "" : "",
+        plannedMs: plannedMs,
+        expectedMs: realtime ? estimatedMs : plannedMs,
+        realtime: realtime,
+        delayMinutes: realtime && !isNaN(plannedMs) ? Math.round((estimatedMs - plannedMs) / 60000) : 0,
+        cancelled: !!event.cancelled,
+        replacement: false,
+        platform: locationProps.platform ? String(locationProps.platform) : "",
+        platformChanged: false,
+        info: ""
+    };
+}
+
+async function fetchEfaDepartures(stop, proxyUrl) {
+    const url = new URL(proxyUrl);
+    url.searchParams.set("type_dm", "stop");
+    url.searchParams.set("name_dm", stop.id);
+    url.searchParams.set("mode", "direct");
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    const events = Array.isArray(data.stopEvents) ? data.stopEvents : [];
+    const seen = {};
+    return events
+        .map(efaToDeparture)
+        .filter((departure) => !isNaN(departure.plannedMs))
+        .filter((departure) => {
+            const key = departure.line + "|" + departure.destination + "|" + departure.plannedMs;
+            if (seen[key]) return false;
+            seen[key] = true;
+            return true;
+        })
+        .sort((a, b) => a.expectedMs - b.expectedMs);
+}
+
+// MVG and EFA overlap on S-Bahn and some MVV lines. Prefer the MVG entry for
+// any line it knows (it carries realtime data) and add only the lines MVG does
+// not have — that is how regional district buses show up without duplicates.
+function mergeDepartures(mvgList, efaList) {
+    const knownLines = new Set(mvgList.map((departure) => departure.line));
+    const additions = efaList.filter((departure) => !knownLines.has(departure.line));
+    return mvgList.concat(additions).sort((a, b) => a.expectedMs - b.expectedMs);
+}
+
+// ---------------------------------------------------------------------------
 // geOps realtime (ported from contents/code/geops.js)
 // ---------------------------------------------------------------------------
 
@@ -280,6 +354,7 @@ function geopsVehiclePosition(feature, nowMs) {
 const STORAGE_STOPS = "transitboard.stops";
 const STORAGE_SELECTED = "transitboard.selectedIndex";
 const STORAGE_GEOPS_KEY = "transitboard.geopsApiKey";
+const STORAGE_MVV_PROXY = "transitboard.mvvProxyUrl";
 
 const state = {
     stops: [],
@@ -294,6 +369,7 @@ const state = {
     searchResults: [],
     searchMessage: "",
     geopsKey: localStorage.getItem(STORAGE_GEOPS_KEY) || "",
+    mvvProxyUrl: localStorage.getItem(STORAGE_MVV_PROXY) || "",
     liveVehicles: {},
     liveStatus: "",
     vehicleNowMs: Date.now()
@@ -390,17 +466,23 @@ async function loadDepartures() {
     const requestId = ++departuresRequestId;
     state.departuresLoading = true;
     renderDepartures();
-    try {
-        const list = await fetchDepartures(stop);
-        if (requestId !== departuresRequestId) return;
+    const proxyUrl = state.mvvProxyUrl;
+    const [mvgResult, efaResult] = await Promise.allSettled([
+        fetchDepartures(stop),
+        proxyUrl ? fetchEfaDepartures(stop, proxyUrl) : Promise.resolve(null)
+    ]);
+    if (requestId !== departuresRequestId) return;
+    const mvgList = mvgResult.status === "fulfilled" ? mvgResult.value : null;
+    const efaList = efaResult.status === "fulfilled" ? efaResult.value : null;
+    if (mvgList === null && efaList === null) {
+        state.departures = [];
+        state.departuresError = "Departures are unavailable right now. Check your connection and try again.";
+    } else {
+        // Either source may fail independently; show whatever answered.
         state.departuresError = "";
         state.lastUpdatedMs = Date.now();
         state.nowMs = state.lastUpdatedMs;
-        state.departures = list;
-    } catch (error) {
-        if (requestId !== departuresRequestId) return;
-        state.departures = [];
-        state.departuresError = "Departures are unavailable right now. Check your connection and try again.";
+        state.departures = mergeDepartures(mvgList || [], efaList || []);
     }
     state.departuresLoading = false;
     renderDepartures();
@@ -801,7 +883,13 @@ function renderDepartures() {
         empty.textContent = "Search for a stop to see its departures.";
     } else if (upcoming.length === 0 && !state.departuresLoading && state.departuresError.length === 0) {
         empty.hidden = false;
-        empty.textContent = "No upcoming departures.";
+        if (state.departures.length === 0 && state.mvvProxyUrl.length === 0
+            && stop.transportTypes.indexOf("BUS") !== -1) {
+            empty.textContent = "No departures in the MVG data for this stop. Regional buses outside "
+                + "Munich city are not included — add an MVV proxy URL in settings to see them.";
+        } else {
+            empty.textContent = "No upcoming departures.";
+        }
     } else {
         empty.hidden = true;
     }
@@ -870,6 +958,7 @@ function renderLiveStatus(explicit) {
 
 function renderAttribution() {
     let text = "Departures by MVG";
+    if (state.mvvProxyUrl.length > 0) text += " · regional buses by MVV";
     if (state.geopsKey.length > 0 && showMap()) text += " · live trains by geOps";
     if (showMap()) text += " · Map © OpenStreetMap contributors";
     document.getElementById("attribution").textContent = text;
@@ -890,6 +979,7 @@ function renderAll() {
 
 function openSettings() {
     document.getElementById("geops-key").value = state.geopsKey;
+    document.getElementById("mvv-proxy").value = state.mvvProxyUrl;
     document.getElementById("settings-modal").hidden = false;
     document.getElementById("geops-key").focus();
 }
@@ -905,6 +995,12 @@ function saveSettings() {
     } else {
         localStorage.removeItem(STORAGE_GEOPS_KEY);
     }
+    state.mvvProxyUrl = document.getElementById("mvv-proxy").value.trim();
+    if (state.mvvProxyUrl.length > 0) {
+        localStorage.setItem(STORAGE_MVV_PROXY, state.mvvProxyUrl);
+    } else {
+        localStorage.removeItem(STORAGE_MVV_PROXY);
+    }
     closeSettings();
     renderAttribution();
     if (liveEnabled()) {
@@ -913,6 +1009,7 @@ function saveSettings() {
         teardownLive();
     }
     renderLiveStatus();
+    refreshStop();
 }
 
 // ---------------------------------------------------------------------------
@@ -964,10 +1061,12 @@ function init() {
     document.getElementById("geops-hint").addEventListener("click", openSettings);
     document.getElementById("btn-settings-cancel").addEventListener("click", closeSettings);
     document.getElementById("btn-settings-save").addEventListener("click", saveSettings);
-    document.getElementById("geops-key").addEventListener("keydown", (event) => {
+    const settingsKeyHandler = (event) => {
         if (event.key === "Enter") saveSettings();
         else if (event.key === "Escape") closeSettings();
-    });
+    };
+    document.getElementById("geops-key").addEventListener("keydown", settingsKeyHandler);
+    document.getElementById("mvv-proxy").addEventListener("keydown", settingsKeyHandler);
     document.getElementById("settings-modal").addEventListener("click", (event) => {
         if (event.target.id === "settings-modal") closeSettings();
     });

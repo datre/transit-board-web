@@ -31,13 +31,14 @@ const sandbox = {
     fetch, // real fetch against the live MVG API
     WebSocket: class { static OPEN = 1; static CONNECTING = 0; },
     L: {},
+    URL,
     Date
 };
 vm.createContext(sandbox);
 vm.runInContext(source + `
-;globalThis.__exports = { searchStops, fetchDepartures, nearbyStations };`, sandbox);
+;globalThis.__exports = { searchStops, fetchDepartures, nearbyStations, fetchEfaDepartures, mergeDepartures };`, sandbox);
 
-const { searchStops, fetchDepartures, nearbyStations } = sandbox.__exports;
+const { searchStops, fetchDepartures, nearbyStations, fetchEfaDepartures, mergeDepartures } = sandbox.__exports;
 
 test("live: searchStops finds Marienplatz", async () => {
     const results = await searchStops("Marienplatz");
@@ -78,4 +79,36 @@ test("live: nearbyStations merges probes, nearest first, excludes self", async (
         assert.ok(list[i].distance >= list[i - 1].distance, "sorted by distance");
     }
     assert.ok(list[0].distance < 2000, "nearest station within 2 km");
+});
+
+// The EFA upstream directly plays the role of the worker here: the worker only
+// proxies this endpoint and adds CORS headers, so the data shape is identical.
+const EFA_DIRECT = "https://efa-alt.mvv-muenchen.de/mvv/XSLT_DM_REQUEST?outputFormat=rapidJSON";
+
+test("live: EFA has regional buses that MVG does not (Unterhaching Freibad)", async () => {
+    const stop = { id: "de:09184:2376" };
+    const mvg = await fetchDepartures(stop);
+    assert.equal(mvg.length, 0, "MVG has no data for this stop");
+    const efa = await fetchEfaDepartures(stop, EFA_DIRECT);
+    assert.ok(efa.length > 0, "EFA returns departures for Freibad");
+    assert.ok(efa.some((d) => d.line === "220"), "bus 220 serves Freibad");
+    assert.ok(efa.every((d) => d.type === "BUS"));
+});
+
+test("live: merged board at Unterhaching station adds regional lines without duplicates", async () => {
+    const stop = { id: "de:09184:2310" };
+    const [mvg, efa] = await Promise.all([
+        fetchDepartures(stop),
+        fetchEfaDepartures(stop, EFA_DIRECT)
+    ]);
+    const mvgLines = new Set(mvg.map((d) => d.line));
+    assert.ok(mvgLines.has("S3") && mvgLines.has("X204"));
+    const merged = mergeDepartures(mvg, efa);
+    const mergedLines = new Set(merged.map((d) => d.line));
+    assert.ok(mergedLines.has("220"), "regional bus 220 appears after merge");
+    assert.equal(merged.filter((d) => d.line === "S3").length, mvg.filter((d) => d.line === "S3").length,
+        "S3 not duplicated by EFA");
+    for (let i = 1; i < merged.length; i++) {
+        assert.ok(merged[i].expectedMs >= merged[i - 1].expectedMs, "merged list sorted");
+    }
 });
