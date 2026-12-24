@@ -1,0 +1,3 @@
+name = "transit-board-mvv-proxy"
+main = "index.js"
+compatibility_date = "2025-01-01"

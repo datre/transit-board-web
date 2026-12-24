@@ -47,6 +47,25 @@ MVV's official API is currently closed beta (trias@mvv-muenchen.de).
    URL (just `https://...workers.dev`, without the `?type_dm=...` query string), and save.
    The app appends the stop parameters itself.
 
+## Deploy from Git (no code editor, phone-friendly)
+
+If the dashboard code editor is awkward on your device (e.g. on a phone), deploy
+straight from this repository — no copying code, only a browser sign-in:
+
+1. In **Workers & Pages → Create application**, choose **From Git repository**.
+2. Authorize Cloudflare to access GitHub (browser sign-in) and select the
+   `datre/transit-board-web` repository.
+3. Configure the build (labels may vary slightly):
+   - **Production branch:** `main` (after merging the PR) or the PR branch
+     `vibe/fair-departures-8dd224` if you want to deploy before merging
+   - **Root directory:** `/worker`
+   - **Build command:** leave empty (this Worker has no build step)
+   - **Deploy command:** `npx wrangler deploy`
+4. Deploy. Cloudflare builds `worker/index.js` using `worker/wrangler.toml`;
+   future pushes to that branch redeploy automatically.
+5. Copy the `workers.dev` URL from the worker's overview page and paste it into
+   the app's **Settings → MVV proxy URL** (base URL only, no query string).
+
 ## Deploy (wrangler CLI, optional)
 
 ```sh
