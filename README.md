@@ -29,7 +29,10 @@ Then open http://localhost:8000. Deploy by uploading the files to any static hos
   Unterhaching).
 - Line badges coloured by transport type, delay badges (on time / late / early / cancelled /
   planned), platform and disruption notes.
-- S-Bahn map (Leaflet + OpenStreetMap) with nearby stations, pan/zoom and a recenter button.
+- Optional S-Bahn map (Leaflet + OpenStreetMap) with nearby stations, pan/zoom and a recenter
+  button — **disabled by default**, enable it in **Settings → Show S-Bahn map**.
+- A **Show more** button at the end of the departure list expands it in steps of 12, as often
+  as needed, until all upcoming departures are shown. The expansion resets when you switch stops.
 - Optional live S-Bahn train positions via the geOps realtime WebSocket API — click the
   "Add a geOps key" hint on the map card (or the settings gear), paste your key and press
   Enter. Free for non-commercial use from support@geops.io.

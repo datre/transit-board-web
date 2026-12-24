@@ -58,6 +58,7 @@
             </div>
             <p id="departures-empty" class="empty-note">Search for a stop to see its departures.</p>
             <ul id="departures-list" class="departures-list"></ul>
+            <button type="button" id="show-more" class="show-more-btn" hidden>Show more</button>
         </section>
 
         <section id="map-card" class="card map-card" hidden>
@@ -77,6 +78,10 @@
     <div id="settings-modal" class="modal-backdrop" hidden>
         <div class="modal">
             <h2>Settings</h2>
+            <label class="checkbox-row" for="map-enabled">
+                <input type="checkbox" id="map-enabled">
+                <span>Show S-Bahn map <span class="label-hint">(station map with nearby stops and optional live trains)</span></span>
+            </label>
             <label for="geops-key">geOps API key <span class="label-hint">(optional, for live S-Bahn trains)</span></label>
             <input type="text" id="geops-key" placeholder="Paste your geOps key" autocomplete="off" spellcheck="false">
             <p class="modal-hint">Request a free key from support@geops.io. Without a key the map still works, just without live trains.</p>

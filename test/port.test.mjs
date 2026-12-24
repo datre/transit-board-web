@@ -43,7 +43,7 @@ vm.runInContext(source + `
     geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
     selectDisplayDepartures,
     mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures,
-    resolveMvvProxyUrl, DEFAULT_MVV_PROXY
+    resolveMvvProxyUrl, DEFAULT_MVV_PROXY, resolveMapEnabled
 };`, sandbox);
 
 const {
@@ -52,7 +52,7 @@ const {
     mvgToDeparture, geopsBboxCommand, geopsParseEvents, geopsVehiclePosition,
     selectDisplayDepartures,
     mapEfaType, efaToDeparture, fetchEfaDepartures, mergeDepartures,
-    resolveMvvProxyUrl, DEFAULT_MVV_PROXY
+    resolveMvvProxyUrl, DEFAULT_MVV_PROXY, resolveMapEnabled
 } = sandbox.__exports;
 
 // Cross-realm values from the vm sandbox fail deepStrictEqual on prototype
@@ -356,4 +356,22 @@ test("resolveMvvProxyUrl: default when unset, override and opt-out respected", (
     assert.equal(resolveMvvProxyUrl(undefined), DEFAULT_MVV_PROXY);
     assert.equal(resolveMvvProxyUrl(""), "", "explicit opt-out stays empty");
     assert.equal(resolveMvvProxyUrl("https://other.example.workers.dev"), "https://other.example.workers.dev");
+});
+
+test("resolveMapEnabled: map is opt-in and disabled by default", () => {
+    assert.equal(resolveMapEnabled(null), false);
+    assert.equal(resolveMapEnabled(undefined), false);
+    assert.equal(resolveMapEnabled("false"), false);
+    assert.equal(resolveMapEnabled("yes"), false);
+    assert.equal(resolveMapEnabled("true"), true);
+});
+
+test("selectDisplayDepartures supports repeated expansion beyond the default cap", () => {
+    const departures = [];
+    for (let i = 0; i < 30; i++) {
+        departures.push({ line: "S" + (i % 3), destination: "D" + (i % 2), expectedMs: (i + 1) * 1000 });
+    }
+    assert.equal(selectDisplayDepartures(departures, 12).length, 12);
+    assert.equal(selectDisplayDepartures(departures, 24).length, 24);
+    assert.equal(selectDisplayDepartures(departures, 36).length, 30, "capped by what is available");
 });
