@@ -178,6 +178,9 @@ body {
 .search-result .result-text {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
 }
 
 .search-result .result-name {
@@ -348,6 +351,9 @@ body {
 .departure-main {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
 }
 
 .departure-destination {
@@ -372,6 +378,9 @@ body {
 
 .departure-time {
     flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     text-align: right;
 }
 
